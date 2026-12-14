@@ -1,14 +1,15 @@
 class AudioEngine {
   constructor() {
     this.ctx = null;
-    this.ambientGain = null;
     this.masterGain = null;
-    this.oscillators = [];
-    this.lfo = null;
+    this.musicGain = null;
+    this.reverbSend = null;
+    this.loopTimer = null;
+    this.arpeggioTimer = null;
     this.htmlAudio = null;
-    this.youtubeIframe = null;
     this.isPlaying = false;
     this.currentTrack = null;
+    this.stepIndex = 0;
   }
 
   ensureContext() {
@@ -18,13 +19,36 @@ class AudioEngine {
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
+
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.6;
+      this.masterGain.gain.value = 0.72;
       this.masterGain.connect(this.ctx.destination);
 
-      this.ambientGain = this.ctx.createGain();
-      this.ambientGain.gain.value = 0.35;
-      this.ambientGain.connect(this.masterGain);
+      const warmthFilter = this.ctx.createBiquadFilter();
+      warmthFilter.type = 'lowpass';
+      warmthFilter.frequency.value = 1450;
+      warmthFilter.Q.value = 0.5;
+      warmthFilter.connect(this.masterGain);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0.42;
+      this.musicGain.connect(warmthFilter);
+
+      // Yumuşak oda yankısı (gecikmeli eko)
+      const delay = this.ctx.createDelay(1.0);
+      delay.delayTime.value = 0.28;
+      const feedback = this.ctx.createGain();
+      feedback.gain.value = 0.24;
+      const echoFilter = this.ctx.createBiquadFilter();
+      echoFilter.type = 'lowpass';
+      echoFilter.frequency.value = 950;
+
+      delay.connect(echoFilter);
+      echoFilter.connect(feedback);
+      feedback.connect(delay);
+      echoFilter.connect(this.musicGain);
+
+      this.reverbSend = delay;
     }
 
     if (this.ctx.state === 'suspended') {
@@ -68,62 +92,93 @@ class AudioEngine {
     }
   }
 
-  clearYouTube() {
-    if (this.youtubeIframe && this.youtubeIframe.parentNode) {
-      try {
-        this.youtubeIframe.parentNode.removeChild(this.youtubeIframe);
-      } catch (_) {}
+  clearClassicalLoop() {
+    if (this.loopTimer) {
+      clearInterval(this.loopTimer);
+      this.loopTimer = null;
     }
-    this.youtubeIframe = null;
-  }
-
-  clearSynth() {
-    this.oscillators.forEach((osc) => {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch (_) {}
-    });
-    this.oscillators = [];
-
-    if (this.lfo) {
-      try {
-        this.lfo.stop();
-        this.lfo.disconnect();
-      } catch (_) {}
-      this.lfo = null;
+    if (this.arpeggioTimer) {
+      clearInterval(this.arpeggioTimer);
+      this.arpeggioTimer = null;
     }
   }
 
-  startAmbientDrone() {
+  playSoftNote(freq, duration = 2.6, peakVolume = 0.14, type = 'triangle', attack = 0.18) {
     const ctx = this.ensureContext();
-    if (!ctx || !this.ambientGain) return;
+    if (!ctx || !this.musicGain) return;
 
-    this.clearSynth();
-    this.ambientGain.gain.setValueAtTime(0.35, ctx.currentTime);
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const noteGain = ctx.createGain();
+    const overtoneGain = ctx.createGain();
 
-    const freqs = [110, 164.81, 220, 277.18];
-    freqs.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const noteGain = ctx.createGain();
-      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
-      osc.frequency.value = freq;
-      noteGain.gain.value = idx === 0 ? 0.35 : 0.16;
-      osc.connect(noteGain);
-      noteGain.connect(this.ambientGain);
-      osc.start();
-      this.oscillators.push(osc);
-    });
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
 
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.12;
-    lfoGain.gain.value = 0.08;
-    lfo.connect(lfoGain);
-    lfoGain.connect(this.ambientGain.gain);
-    lfo.start();
-    this.lfo = lfo;
+    overtone.type = 'sine';
+    overtone.frequency.setValueAtTime(freq * 2, now);
+    overtoneGain.gain.setValueAtTime(0.08, now);
+
+    noteGain.gain.setValueAtTime(0.0001, now);
+    noteGain.gain.linearRampToValueAtTime(peakVolume, now + attack);
+    noteGain.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+
+    osc.connect(noteGain);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(noteGain);
+
+    noteGain.connect(this.musicGain);
+    if (this.reverbSend) {
+      noteGain.connect(this.reverbSend);
+    }
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + duration + 0.05);
+    overtone.stop(now + duration + 0.05);
+  }
+
+  startClassicalScore() {
+    this.ensureContext();
+    this.clearClassicalLoop();
+
+    // Sakin, hüzünlü ve zarif klasik akor ilerleyişi (La minör / Fa majör / Do majör / Mi minör)
+    const progression = [
+      { bass: 110.0, notes: [220.0, 261.63, 329.63, 392.0] }, // Am7
+      { bass: 87.31, notes: [174.61, 220.0, 261.63, 329.63] }, // Fmaj7
+      { bass: 130.81, notes: [196.0, 261.63, 329.63, 392.0] }, // C
+      { bass: 164.81, notes: [196.0, 246.94, 293.66, 392.0] }, // Em7
+    ];
+
+    let barIndex = 0;
+    let arpStep = 0;
+
+    const triggerBar = () => {
+      if (!this.isPlaying) return;
+      const bar = progression[barIndex % progression.length];
+      // Yumuşak bas / yaylı eşlik
+      this.playSoftNote(bar.bass, 4.4, 0.13, 'sine', 0.45);
+      this.playSoftNote(bar.notes[0], 4.2, 0.08, 'triangle', 0.4);
+      this.playSoftNote(bar.notes[2], 4.2, 0.07, 'triangle', 0.45);
+      barIndex += 1;
+    };
+
+    const triggerArpeggio = () => {
+      if (!this.isPlaying) return;
+      const bar = progression[(barIndex - 1 + progression.length) % progression.length];
+      const pattern = [0, 1, 2, 3, 2, 1, 2, 3];
+      const noteIdx = pattern[arpStep % pattern.length];
+      const freq = bar.notes[noteIdx] * (arpStep % 4 === 3 ? 1.5 : 1);
+      this.playSoftNote(freq, 1.85, 0.095, 'triangle', 0.04);
+      arpStep += 1;
+    };
+
+    triggerBar();
+    triggerArpeggio();
+
+    this.loopTimer = setInterval(triggerBar, 4400);
+    this.arpeggioTimer = setInterval(triggerArpeggio, 1100);
   }
 
   async playTrack(trackOrIssue) {
@@ -142,13 +197,12 @@ class AudioEngine {
 
     this.currentTrack = trackOrIssue || null;
     this.clearHtmlAudio();
-    this.clearYouTube();
-    this.clearSynth();
+    this.clearClassicalLoop();
 
     if (!url) {
-      this.startAmbientDrone();
       this.isPlaying = true;
-      return { mode: 'ambient', ytId: '' };
+      this.startClassicalScore();
+      return { mode: 'classical', ytId: '' };
     }
 
     const ytId = this.extractYouTubeId(url);
@@ -169,9 +223,9 @@ class AudioEngine {
       return { mode: 'audio', ytId: '' };
     } catch (_) {
       this.clearHtmlAudio();
-      this.startAmbientDrone();
       this.isPlaying = true;
-      return { mode: 'ambient', ytId: '' };
+      this.startClassicalScore();
+      return { mode: 'classical', ytId: '' };
     }
   }
 
@@ -198,27 +252,12 @@ class AudioEngine {
   }
 
   playTone(freq = 440, duration = 0.12) {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
-
-    try {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.12, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      osc.start();
-      osc.stop(ctx.currentTime + duration);
-    } catch (_) {}
+    this.playSoftNote(freq, duration, 0.08, 'sine', 0.01);
   }
 
   stopAll() {
     this.clearHtmlAudio();
-    this.clearYouTube();
-    this.clearSynth();
+    this.clearClassicalLoop();
     this.isPlaying = false;
   }
 
