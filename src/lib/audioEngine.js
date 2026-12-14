@@ -168,7 +168,6 @@ class AudioEngine {
     }
   }
 
-  // İzle / sinema akışı ve dış çağrılar için ana giriş noktası
   playTrack(trackOrIssue) {
     this.unlock();
 
@@ -247,4 +246,5 @@ class AudioEngine {
 }
 
 export const audioEngine = new AudioEngine();
+export const exhibitionAudio = audioEngine;
 export default audioEngine;
