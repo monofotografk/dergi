@@ -51,6 +51,23 @@ export default function App() {
       .catch((err) => console.warn('Supabase senkronizasyonu atlandı:', err));
   }, []);
 
+  useEffect(() => {
+    const handleEditorShortcut = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        if (isEditorUnlocked) {
+          setIsStudioOpen(true);
+        } else {
+          setAuthError('');
+          setIsAuthOpen(true);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleEditorShortcut);
+    return () => window.removeEventListener('keydown', handleEditorShortcut);
+  }, [isEditorUnlocked]);
+
   const activeIssue =
     state.issues.find((iss) => iss.id === state.activeIssueId) || state.issues[0];
 
