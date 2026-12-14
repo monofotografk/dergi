@@ -41,8 +41,8 @@ function generateStrongPassword(length = 10) {
 
 function getSortedIssues(issues) {
   return [...(issues || [])].sort((a, b) => {
-    const numA = parseInt(a.code || (a.meta && a.meta.issueNumber || '').replace(/\D+/g, ''), 10);
-    const numB = parseInt(b.code || (b.meta && b.meta.issueNumber || '').replace(/\D+/g, ''), 10);
+    const numA = parseInt(a.code || ((a.meta && a.meta.issueNumber) || '').replace(/\D+/g, ''), 10);
+    const numB = parseInt(b.code || ((b.meta && b.meta.issueNumber) || '').replace(/\D+/g, ''), 10);
     if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
       return numA - numB;
     }
@@ -68,6 +68,14 @@ export default function StudioModal({
   const [photoAuthor, setPhotoAuthor] = useState('');
   const [photoExif, setPhotoExif] = useState('');
   const [photoStory, setPhotoStory] = useState('');
+
+  const [editingPhotoId, setEditingPhotoId] = useState(null);
+  const [editPhotoTitle, setEditPhotoTitle] = useState('');
+  const [editPhotoAuthor, setEditPhotoAuthor] = useState('');
+  const [editPhotoExif, setEditPhotoExif] = useState('');
+  const [editPhotoStory, setEditPhotoStory] = useState('');
+  const [editPhotoUrl, setEditPhotoUrl] = useState('');
+  const [editPhotoFile, setEditPhotoFile] = useState(null);
 
   const [newIssueTitle, setNewIssueTitle] = useState('');
   const [newIssueDate, setNewIssueDate] = useState('');
@@ -103,6 +111,7 @@ export default function StudioModal({
     setPendingMusicDataUrl(null);
     setPendingMusicName(meta.musicName || '');
     setEditPassword(state.editorPassword || '');
+    setEditingPhotoId(null);
   }, [isOpen, activeIssue, state.editorPassword]);
 
   if (!isOpen || !activeIssue) return null;
@@ -156,6 +165,58 @@ export default function StudioModal({
     alert('Fotoğraf seçkiye eklendi!');
   };
 
+  const handleStartEditPhoto = (photo) => {
+    setEditingPhotoId(photo.id);
+    setEditPhotoTitle(photo.title || '');
+    setEditPhotoAuthor(photo.author || '');
+    setEditPhotoExif(photo.exif || '');
+    setEditPhotoStory(photo.story || '');
+    setEditPhotoUrl((photo.image || '').startsWith('data:') ? '' : photo.image || '');
+    setEditPhotoFile(null);
+  };
+
+  const handleCancelEditPhoto = () => {
+    setEditingPhotoId(null);
+    setEditPhotoTitle('');
+    setEditPhotoAuthor('');
+    setEditPhotoExif('');
+    setEditPhotoStory('');
+    setEditPhotoUrl('');
+    setEditPhotoFile(null);
+  };
+
+  const handleSaveEditedPhoto = async (e, photoId) => {
+    e.preventDefault();
+    const next = JSON.parse(JSON.stringify(state));
+    const targetIssue = next.issues.find((i) => i.id === activeIssue.id);
+    if (!targetIssue?.chapter?.photos) return;
+
+    const idx = targetIssue.chapter.photos.findIndex((p) => p.id === photoId);
+    if (idx === -1) return;
+
+    const existing = targetIssue.chapter.photos[idx];
+    let nextImage = existing.image;
+    if (editPhotoFile) {
+      nextImage = await compressImage(editPhotoFile, 1200, 0.78);
+    } else if (editPhotoUrl.trim()) {
+      nextImage = editPhotoUrl.trim();
+    }
+
+    targetIssue.chapter.photos[idx] = {
+      ...existing,
+      title: editPhotoTitle.trim(),
+      author: editPhotoAuthor.trim(),
+      exif: editPhotoExif.trim(),
+      story: editPhotoStory.trim(),
+      image: nextImage,
+    };
+
+    await onUpdateState(next);
+    setEditingPhotoId(null);
+    setEditPhotoFile(null);
+    alert('Kare bilgileri güncellendi.');
+  };
+
   const handleMovePhoto = async (index, direction) => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= photos.length) return;
@@ -177,6 +238,9 @@ export default function StudioModal({
     const targetIssue = next.issues.find((i) => i.id === activeIssue.id);
     if (!targetIssue?.chapter?.photos) return;
     targetIssue.chapter.photos = targetIssue.chapter.photos.filter((p) => p.id !== photoId);
+    if (editingPhotoId === photoId) {
+      setEditingPhotoId(null);
+    }
     await onUpdateState(next);
   };
 
@@ -550,7 +614,7 @@ export default function StudioModal({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="font-mono text-xs text-white/65">
-                  Karelerin sırasını ↑ / ↓ butonlarıyla değiştirebilir veya mevcut fotoğrafları silebilirsiniz.
+                  Kareleri düzenleyebilir, ↑ / ↓ butonlarıyla sıralayabilir veya silebilirsiniz.
                 </p>
                 <button
                   type="button"
@@ -561,52 +625,171 @@ export default function StudioModal({
                 </button>
               </div>
               <div className="space-y-2.5">
-                {photos.map((p, idx) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-3 p-2.5 border border-white/15 bg-black"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="font-mono text-[11px] text-amber-400 font-bold w-6 text-center shrink-0">
-                        #{String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <img src={p.image} alt="" className="w-12 h-12 object-cover shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-mono text-xs font-bold truncate">{p.title}</div>
-                        <div className="font-mono text-[10px] text-white/50 truncate">
-                          {chapter.title} • {p.author}
+                {photos.map((p, idx) => {
+                  const isEditing = editingPhotoId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-2.5 border border-white/15 bg-black space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="font-mono text-[11px] text-amber-400 font-bold w-6 text-center shrink-0">
+                            #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <img src={p.image} alt="" className="w-12 h-12 object-cover shrink-0" />
+                          <div className="min-w-0">
+                            <div className="font-mono text-xs font-bold truncate">{p.title}</div>
+                            <div className="font-mono text-[10px] text-white/50 truncate">
+                              {chapter.title} • {p.author}
+                              {p.exif ? ` • ${p.exif}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isEditing ? handleCancelEditPhoto() : handleStartEditPhoto(p)
+                            }
+                            className={`px-2.5 py-1 border font-mono text-[10px] uppercase transition ${
+                              isEditing
+                                ? 'border-amber-400 bg-amber-400 text-black font-bold'
+                                : 'border-white/25 text-white hover:border-amber-400 hover:text-amber-300'
+                            }`}
+                          >
+                            {isEditing ? 'VAZGEÇ' : 'DÜZENLE'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMovePhoto(idx, 'up')}
+                            title="Yukarı taşı"
+                            className="px-2 py-1 border border-white/20 font-mono text-xs text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-25 disabled:pointer-events-none transition"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === photos.length - 1}
+                            onClick={() => handleMovePhoto(idx, 'down')}
+                            title="Aşağı taşı"
+                            className="px-2 py-1 border border-white/20 font-mono text-xs text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-25 disabled:pointer-events-none transition"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePhoto(p.id)}
+                            className="px-2.5 py-1 border border-red-500/40 text-red-400 font-mono text-[10px] uppercase hover:bg-red-500 hover:text-white transition"
+                          >
+                            SİL
+                          </button>
                         </div>
                       </div>
+
+                      {isEditing && (
+                        <form
+                          onSubmit={(e) => handleSaveEditedPhoto(e, p.id)}
+                          className="pt-3 border-t border-white/15 grid grid-cols-1 md:grid-cols-2 gap-3"
+                        >
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-white/65 mb-1">
+                              KARE BAŞLIĞI
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={editPhotoTitle}
+                              onChange={(e) => setEditPhotoTitle(e.target.value)}
+                              className="w-full px-3 py-2 bg-neutral-950 border border-white/25 font-mono text-xs text-white focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-white/65 mb-1">
+                                FOTOĞRAFÇI ADI
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={editPhotoAuthor}
+                                onChange={(e) => setEditPhotoAuthor(e.target.value)}
+                                className="w-full px-3 py-2 bg-neutral-950 border border-white/25 font-mono text-xs text-white focus:outline-none focus:border-amber-400"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-mono text-[10px] uppercase text-white/65 mb-1">
+                                EXIF / ÇEKİM NOTU
+                              </label>
+                              <input
+                                type="text"
+                                value={editPhotoExif}
+                                onChange={(e) => setEditPhotoExif(e.target.value)}
+                                className="w-full px-3 py-2 bg-neutral-950 border border-white/25 font-mono text-xs text-white focus:outline-none focus:border-amber-400"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-white/65 mb-1">
+                              YENİ FOTOĞRAF DOSYASI (OPSİYONEL)
+                            </label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => setEditPhotoFile(e.target.files?.[0] || null)}
+                              className="w-full px-2.5 py-1.5 bg-neutral-950 border border-white/25 font-mono text-[11px] text-white file:mr-2 file:py-1 file:px-2.5 file:border-0 file:bg-amber-400 file:text-black file:font-mono file:text-[10px] file:font-bold file:uppercase cursor-pointer"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block font-mono text-[10px] uppercase text-white/65 mb-1">
+                              VEYA YENİ GÖRSEL URL ADRESİ (OPSİYONEL)
+                            </label>
+                            <input
+                              type="text"
+                              value={editPhotoUrl}
+                              onChange={(e) => setEditPhotoUrl(e.target.value)}
+                              placeholder="https://..."
+                              className="w-full px-3 py-2 bg-neutral-950 border border-white/25 font-mono text-xs text-white focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div className="md:col-span-2">
+                            <label className="block font-mono text-[10px] uppercase text-white/65 mb-1">
+                              FOTOĞRAF HİKÂYESİ / NOTU
+                            </label>
+                            <textarea
+                              rows="3"
+                              required
+                              value={editPhotoStory}
+                              onChange={(e) => setEditPhotoStory(e.target.value)}
+                              className="w-full px-3 py-2 bg-neutral-950 border border-white/25 font-serif text-base text-white focus:outline-none focus:border-amber-400"
+                            />
+                          </div>
+
+                          <div className="md:col-span-2 flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={handleCancelEditPhoto}
+                              className="px-3.5 py-2 border border-white/25 font-mono text-xs uppercase text-white/75 hover:text-white transition"
+                            >
+                              İPTAL
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 py-2 bg-amber-400 text-black font-mono text-xs font-bold uppercase tracking-wider hover:bg-amber-300 transition"
+                            >
+                              DEĞİŞİKLİKLERİ KAYDET
+                            </button>
+                          </div>
+                        </form>
+                      )}
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => handleMovePhoto(idx, 'up')}
-                        title="Yukarı taşı"
-                        className="px-2 py-1 border border-white/20 font-mono text-xs text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-25 disabled:pointer-events-none transition"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === photos.length - 1}
-                        onClick={() => handleMovePhoto(idx, 'down')}
-                        title="Aşağı taşı"
-                        className="px-2 py-1 border border-white/20 font-mono text-xs text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-25 disabled:pointer-events-none transition"
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePhoto(p.id)}
-                        className="px-2.5 py-1 border border-red-500/40 text-red-400 font-mono text-[10px] uppercase hover:bg-red-500 hover:text-white transition"
-                      >
-                        SİL
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
