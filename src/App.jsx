@@ -576,44 +576,50 @@ ${serialized}
             >
               <svg
                 className="h-9 sm:h-10 w-auto transition-transform duration-300 group-hover:scale-[1.02]"
-                viewBox="0 0 420 150"
+                viewBox="0 0 432 162"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
               >
+                {/* M */}
                 <path
-                  d="M16 32 H48 V52 H64 V32 H96 V118 H64 V76 H48 V118 H16 V32 Z"
+                  d="M16 40 H44 V78 H56 V112 H64 V78 H76 V40 H104 V128 H76 V92 H64 V120 H56 V92 H44 V128 H16 V40 Z"
                   fill="currentColor"
                 />
+                {/* O (içinde 1 kesiti) */}
                 <path
                   fillRule="evenodd"
                   clipRule="evenodd"
-                  d="M114 32 H186 V118 H114 V32 Z M142 54 V96 H158 V54 H142 Z"
+                  d="M120 40 H196 V128 H120 V40 Z M148 64 V104 H168 V64 H148 Z"
                   fill="currentColor"
                 />
                 <path
-                  d="M146 62 H154 V88 H146 V82 H150 V66 H146 V62 Z"
+                  d="M153 71 H162 V97 H153 V90 H158 V76 H153 V71 Z"
                   fill="var(--bg-color)"
                 />
+                {/* N (basamaklı) */}
                 <path
-                  d="M204 32 H234 V48 H248 V64 H262 V80 H276 V32 H304 V118 H274 V102 H260 V86 H246 V70 H232 V118 H204 V32 Z"
+                  d="M212 40 H240 V54 H254 V68 H268 V82 H282 V40 H310 V128 H282 V114 H268 V100 H254 V86 H240 V128 H212 V40 Z"
                   fill="currentColor"
                 />
+                {/* Üst çift simge */}
                 <path
-                  d="M348 10 H362 V18 H368 V24 H374 V18 H380 V10 H394 V20 H384 V26 H392 V32 H346 V26 H354 V20 H348 V10 Z"
+                  d="M358 14 H372 V24 H378 V29 H384 V24 H390 V14 H404 V25 H393 V31 H401 V36 H356 V31 H364 V25 H358 V14 Z"
                   fill="currentColor"
                 />
+                {/* O (içinde 1 kesiti) */}
                 <path
                   fillRule="evenodd"
                   clipRule="evenodd"
-                  d="M322 32 H404 V118 H322 V32 Z M352 54 V96 H374 V54 H352 Z"
+                  d="M326 40 H416 V128 H326 V40 Z M358 64 V104 H384 V64 H358 Z"
                   fill="currentColor"
                 />
                 <path
-                  d="M357 62 H365 V88 H357 V82 H361 V66 H357 V62 Z"
+                  d="M364 71 H374 V97 H364 V90 H370 V76 H364 V71 Z"
                   fill="var(--bg-color)"
                 />
-                <rect x="16" y="130" width="128" height="3.5" fill="currentColor" />
-                <rect x="150" y="130" width="254" height="3.5" fill="currentColor" />
+                {/* Alt iki parçalı çizgi */}
+                <rect x="16" y="140" width="136" height="3.5" fill="currentColor" />
+                <rect x="155" y="140" width="261" height="3.5" fill="currentColor" />
               </svg>
             </button>
             <div
