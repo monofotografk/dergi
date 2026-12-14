@@ -171,7 +171,7 @@ function loadInitialState() {
 function getSortedIssues(issues) {
   return [...(issues || [])].sort((a, b) => {
     const numA = parseInt(a.code || (a.meta && a.meta.issueNumber || '').replace(/\D+/g, ''), 10);
-    const numB = parseInt(b.code || (b.meta && b.meta.issueNumber || '').replace(/\D+/g, ''), 10);
+    const numB = parseInt(b.code || (b.meta && a.meta.issueNumber || '').replace(/\D+/g, ''), 10);
     if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
       return numA - numB;
     }
@@ -575,45 +575,49 @@ ${serialized}
               aria-label="MONO Logo"
             >
               <svg
-                className="h-9 sm:h-10 w-auto transition-transform duration-300 group-hover:scale-[1.02]"
-                viewBox="0 0 432 162"
-                fill="none"
                 xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 -38 508 234"
+                className="h-9 sm:h-10 w-auto transition-transform duration-300 group-hover:scale-[1.02]"
               >
                 <path
-                  d="M16 40 H44 V78 H56 V112 H64 V78 H76 V40 H104 V128 H76 V92 H64 V120 H56 V92 H44 V128 H16 V40 Z"
+                  d="M 0 0 H 30 V 40 H 50 V 80 H 70 V 40 H 90 V 0 H 120 V 160 H 90 V 90 H 70 V 130 H 50 V 90 H 30 V 160 H 0 Z"
                   fill="currentColor"
                 />
-                <path
-                  fillRule="evenodd"
-                  clipRule="evenodd"
-                  d="M120 40 H196 V128 H120 V40 Z M148 64 V104 H168 V64 H148 Z"
-                  fill="currentColor"
-                />
-                <path
-                  d="M153 71 H162 V97 H153 V90 H158 V76 H153 V71 Z"
-                  fill="var(--bg-color)"
-                />
-                <path
-                  d="M212 40 H240 V54 H254 V68 H268 V82 H282 V40 H310 V128 H282 V114 H268 V100 H254 V86 H240 V128 H212 V40 Z"
-                  fill="currentColor"
-                />
-                <path
-                  d="M358 14 H372 V24 H378 V29 H384 V24 H390 V14 H404 V25 H393 V31 H401 V36 H356 V31 H364 V25 H358 V14 Z"
-                  fill="currentColor"
-                />
-                <path
-                  fillRule="evenodd"
-                  clipRule="evenodd"
-                  d="M326 40 H416 V128 H326 V40 Z M358 64 V104 H384 V64 H358 Z"
-                  fill="currentColor"
-                />
-                <path
-                  d="M364 71 H374 V97 H364 V90 H370 V76 H364 V71 Z"
-                  fill="var(--bg-color)"
-                />
-                <rect x="16" y="140" width="136" height="3.5" fill="currentColor" />
-                <rect x="155" y="140" width="261" height="3.5" fill="currentColor" />
+
+                <g transform="translate(140, 0)">
+                  <path d="M 0 0 H 100 V 160 H 0 Z M 25 25 H 75 V 135 H 25 Z" fill="currentColor" />
+                  <rect x="42" y="45" width="20" height="65" fill="var(--bg-color)" />
+                  <rect x="28" y="45" width="20" height="20" fill="var(--bg-color)" />
+                </g>
+
+                <g transform="translate(260, 0)">
+                  <rect x="0" y="0" width="30" height="160" fill="currentColor" />
+                  <rect x="90" y="0" width="30" height="160" fill="currentColor" />
+                  <rect x="30" y="30" width="25" height="40" fill="currentColor" />
+                  <rect x="50" y="65" width="25" height="40" fill="currentColor" />
+                  <rect x="70" y="100" width="25" height="40" fill="currentColor" />
+                </g>
+
+                <g transform="translate(400, 0)">
+                  <g fill="currentColor">
+                    <rect x="20" y="-8" width="60" height="8" />
+                    <rect x="32" y="-22" width="36" height="14" />
+                    <rect x="38" y="-22" width="6" height="14" fill="var(--bg-color)" />
+                    <rect x="50" y="-22" width="6" height="14" fill="var(--bg-color)" />
+                    <rect x="62" y="-22" width="6" height="14" fill="var(--bg-color)" />
+
+                    <rect x="24" y="-34" width="52" height="12" />
+                    <rect x="36" y="-34" width="28" height="4" fill="var(--bg-color)" />
+                    <rect x="46" y="-34" width="8" height="12" fill="var(--bg-color)" />
+                  </g>
+
+                  <path d="M 0 0 H 100 V 160 H 0 Z M 25 25 H 75 V 135 H 25 Z" fill="currentColor" />
+                  <rect x="42" y="45" width="20" height="65" fill="var(--bg-color)" />
+                  <rect x="28" y="45" width="20" height="20" fill="var(--bg-color)" />
+                </g>
+
+                <rect x="0" y="190" width="500" height="4" fill="currentColor" fillOpacity="0.3" />
+                <rect x="0" y="190" width="140" height="4" fill="currentColor" />
               </svg>
             </button>
             <div
