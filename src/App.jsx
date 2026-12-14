@@ -179,6 +179,41 @@ function getSortedIssues(issues) {
   });
 }
 
+function parseInstagramProfile(rawAuthor) {
+  if (!rawAuthor || typeof rawAuthor !== 'string') return null;
+  const trimmed = rawAuthor.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const cleanHandle = trimmed.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
+  if (!cleanHandle) return null;
+  return {
+    handle: `@${cleanHandle}`,
+    url: `https://www.instagram.com/${encodeURIComponent(cleanHandle)}/`,
+  };
+}
+
+function renderAuthorLink(rawAuthor, extraClass = '') {
+  const ig = parseInstagramProfile(rawAuthor);
+  if (!ig) {
+    return (
+      <span className={`font-mono text-[11px] uppercase opacity-65 shrink-0 ${extraClass}`}>
+        {rawAuthor}
+      </span>
+    );
+  }
+  return (
+    <a
+      href={ig.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      className={`font-mono text-[11px] uppercase underline opacity-85 hover:opacity-100 shrink-0 ${extraClass}`}
+      title={`${ig.handle} Instagram profilini aç`}
+    >
+      {ig.handle} ↗
+    </a>
+  );
+}
+
 export default function App() {
   const [state, setState] = useState(() => loadInitialState());
   const [currentView, setCurrentView] = useState('home');
@@ -517,6 +552,8 @@ ${serialized}
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const lightboxIg = lightboxPhoto ? parseInstagramProfile(lightboxPhoto.author) : null;
+
   return (
     <div className="min-h-screen font-sans antialiased selection:bg-white selection:text-black">
       <div className="grain-overlay" />
@@ -538,34 +575,45 @@ ${serialized}
               aria-label="MONO Logo"
             >
               <svg
-                className="h-8 sm:h-9 w-auto transition-transform duration-300 group-hover:scale-[1.02]"
-                viewBox="0 0 360 155"
+                className="h-9 sm:h-10 w-auto transition-transform duration-300 group-hover:scale-[1.02]"
+                viewBox="0 0 420 150"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
               >
-                <path d="M12 45 H38 V66 H48 V45 H74 V125 H48 V95 H38 V125 H12 V45 Z" fill="currentColor" />
                 <path
-                  fillRule="evenodd"
-                  clipRule="evenodd"
-                  d="M88 45 H150 V125 H88 V45 Z M112 68 V102 H126 V68 H112 Z"
-                  fill="currentColor"
-                />
-                <path
-                  d="M164 45 H192 V63 H204 V83 H216 V103 H226 V45 H252 V125 H224 V107 H212 V87 H200 V67 H190 V125 H164 V45 Z"
-                  fill="currentColor"
-                />
-                <path
-                  d="M282 22 H294 V28 H298 V34 H306 V28 H310 V22 H322 V30 H314 V36 H320 V45 H284 V36 H290 V30 H282 V22 Z"
+                  d="M16 32 H48 V52 H64 V32 H96 V118 H64 V76 H48 V118 H16 V32 Z"
                   fill="currentColor"
                 />
                 <path
                   fillRule="evenodd"
                   clipRule="evenodd"
-                  d="M266 45 H338 V125 H266 V45 Z M295 68 V102 H309 V68 H295 Z"
+                  d="M114 32 H186 V118 H114 V32 Z M142 54 V96 H158 V54 H142 Z"
                   fill="currentColor"
                 />
-                <rect x="12" y="138" width="96" height="4" fill="currentColor" />
-                <rect x="112" y="138" width="226" height="4" fill="currentColor" />
+                <path
+                  d="M146 62 H154 V88 H146 V82 H150 V66 H146 V62 Z"
+                  fill="var(--bg-color)"
+                />
+                <path
+                  d="M204 32 H234 V48 H248 V64 H262 V80 H276 V32 H304 V118 H274 V102 H260 V86 H246 V70 H232 V118 H204 V32 Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M348 10 H362 V18 H368 V24 H374 V18 H380 V10 H394 V20 H384 V26 H392 V32 H346 V26 H354 V20 H348 V10 Z"
+                  fill="currentColor"
+                />
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M322 32 H404 V118 H322 V32 Z M352 54 V96 H374 V54 H352 Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M357 62 H365 V88 H357 V82 H361 V66 H357 V62 Z"
+                  fill="var(--bg-color)"
+                />
+                <rect x="16" y="130" width="128" height="3.5" fill="currentColor" />
+                <rect x="150" y="130" width="254" height="3.5" fill="currentColor" />
               </svg>
             </button>
             <div
@@ -932,9 +980,7 @@ ${serialized}
                               <h3 className="font-display text-2xl sm:text-3xl uppercase tracking-tight">
                                 {photo.title}
                               </h3>
-                              <span className="font-mono text-[11px] uppercase opacity-65 shrink-0">
-                                {photo.author}
-                              </span>
+                              {renderAuthorLink(photo.author)}
                             </div>
                             <p className="font-serif text-lg leading-snug opacity-85">{photo.story}</p>
                           </div>
@@ -1026,7 +1072,19 @@ ${serialized}
                 <p className="font-serif text-lg text-white/85 leading-relaxed">{lightboxPhoto.story}</p>
                 <div className="pt-4 border-t border-white/15 font-mono text-xs space-y-1.5 text-white/70">
                   <div>
-                    <strong className="text-white">FOTOĞRAFÇI:</strong> {lightboxPhoto.author}
+                    <strong className="text-white">FOTOĞRAFÇI:</strong>{' '}
+                    {lightboxIg ? (
+                      <a
+                        href={lightboxIg.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline text-white hover:opacity-80"
+                      >
+                        {lightboxIg.handle} ↗
+                      </a>
+                    ) : (
+                      lightboxPhoto.author
+                    )}
                   </div>
                   <div>
                     <strong className="text-white">ÇEKİM NOTU:</strong> {lightboxPhoto.exif || '-'}
