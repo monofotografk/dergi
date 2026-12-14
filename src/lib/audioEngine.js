@@ -351,7 +351,3 @@ class ExhibitionAudioEngine {
 }
 
 export const exhibitionAudio = new ExhibitionAudioEngine();
-  }
-}
-
-export const exhibitionAudio = new ExhibitionAudioEngine();
