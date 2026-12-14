@@ -3,7 +3,8 @@ class ExhibitionAudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.lowpass = null;
-    this.ambientNodes = [];
+    this.activeNodes = [];
+    this.activeSources = [];
     this.chordTimer = null;
     this.pulseTimer = null;
     this.audioEl = null;
@@ -20,8 +21,8 @@ class ExhibitionAudioEngine {
   emitState() {
     if (typeof this.onStateChange === 'function') {
       this.onStateChange({
-        isPlaying: this.isPlaying,
-        mode: this.mode,
+        isPlaying: Boolean(this.isPlaying),
+        mode: this.mode || 'none',
       });
     }
   }
@@ -38,8 +39,8 @@ class ExhibitionAudioEngine {
       /(?:music\.youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
       /^([A-Za-z0-9_-]{11})$/,
     ];
-    for (const rx of patterns) {
-      const match = trimmed.match(rx);
+    for (let i = 0; i < patterns.length; i += 1) {
+      const match = trimmed.match(patterns[i]);
       if (match && match[1]) return match[1];
     }
     return '';
@@ -132,6 +133,14 @@ class ExhibitionAudioEngine {
     }
   }
 
+  registerSource(sourceNode) {
+    if (!sourceNode) return;
+    this.activeSources.push(sourceNode);
+    sourceNode.onended = () => {
+      this.activeSources = this.activeSources.filter((item) => item !== sourceNode);
+    };
+  }
+
   async startSynth() {
     this.stopTimers();
     const ctx = await this.ensureContext();
@@ -139,11 +148,11 @@ class ExhibitionAudioEngine {
 
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
-    masterGain.gain.exponentialRampToValueAtTime(0.24, ctx.currentTime + 1.2);
+    masterGain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 1.0);
 
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(680, ctx.currentTime);
+    lowpass.frequency.setValueAtTime(650, ctx.currentTime);
     lowpass.Q.setValueAtTime(0.7, ctx.currentTime);
 
     lowpass.connect(masterGain);
@@ -171,12 +180,13 @@ class ExhibitionAudioEngine {
       bassOsc.type = 'sine';
       bassOsc.frequency.setValueAtTime(bassFreq, now);
       bassGain.gain.setValueAtTime(0.0001, now);
-      bassGain.gain.linearRampToValueAtTime(0.22, now + 0.35);
-      bassGain.gain.exponentialRampToValueAtTime(0.0008, now + 4.3);
+      bassGain.gain.linearRampToValueAtTime(0.2, now + 0.35);
+      bassGain.gain.exponentialRampToValueAtTime(0.0008, now + 4.2);
       bassOsc.connect(bassGain);
       bassGain.connect(lowpass);
+      this.registerSource(bassOsc);
       bassOsc.start(now);
-      bassOsc.stop(now + 4.4);
+      bassOsc.stop(now + 4.3);
 
       chord.forEach((freq, idx) => {
         const osc = this.ctx.createOscillator();
@@ -190,22 +200,24 @@ class ExhibitionAudioEngine {
 
         overtone.type = 'sine';
         overtone.frequency.setValueAtTime(freq * 2, now);
-        overtoneGain.gain.setValueAtTime(0.025, now);
+        overtoneGain.gain.setValueAtTime(0.02, now);
 
-        const peak = 0.085 / (1 + idx * 0.12);
+        const peak = 0.08 / (1 + idx * 0.12);
         voiceGain.gain.setValueAtTime(0.0001, now);
         voiceGain.gain.linearRampToValueAtTime(peak, now + 0.25 + idx * 0.04);
-        voiceGain.gain.exponentialRampToValueAtTime(0.0006, now + 4.2);
+        voiceGain.gain.exponentialRampToValueAtTime(0.0006, now + 4.1);
 
         osc.connect(voiceGain);
         overtone.connect(overtoneGain);
         overtoneGain.connect(voiceGain);
         voiceGain.connect(lowpass);
 
+        this.registerSource(osc);
+        this.registerSource(overtone);
         osc.start(now);
         overtone.start(now);
-        osc.stop(now + 4.3);
-        overtone.stop(now + 4.3);
+        osc.stop(now + 4.2);
+        overtone.stop(now + 4.2);
       });
 
       step += 1;
@@ -224,10 +236,11 @@ class ExhibitionAudioEngine {
         kickOsc.frequency.setValueAtTime(92, now);
         kickOsc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
         kickGain.gain.setValueAtTime(0.0001, now);
-        kickGain.gain.linearRampToValueAtTime(0.16, now + 0.015);
+        kickGain.gain.linearRampToValueAtTime(0.15, now + 0.015);
         kickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
         kickOsc.connect(kickGain);
         kickGain.connect(masterGain);
+        this.registerSource(kickOsc);
         kickOsc.start(now);
         kickOsc.stop(now + 0.24);
       } else {
@@ -237,10 +250,11 @@ class ExhibitionAudioEngine {
         tapOsc.frequency.setValueAtTime(340, now);
         tapOsc.frequency.exponentialRampToValueAtTime(140, now + 0.05);
         tapGain.gain.setValueAtTime(0.0001, now);
-        tapGain.gain.linearRampToValueAtTime(0.032, now + 0.008);
+        tapGain.gain.linearRampToValueAtTime(0.03, now + 0.008);
         tapGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.07);
         tapOsc.connect(tapGain);
         tapGain.connect(lowpass);
+        this.registerSource(tapOsc);
         tapOsc.start(now);
         tapOsc.stop(now + 0.08);
       }
@@ -249,7 +263,7 @@ class ExhibitionAudioEngine {
 
     this.masterGain = masterGain;
     this.lowpass = lowpass;
-    this.ambientNodes = [masterGain, lowpass];
+    this.activeNodes = [masterGain, lowpass];
     this.isPlaying = true;
     this.mode = 'synth';
 
@@ -313,25 +327,33 @@ class ExhibitionAudioEngine {
       } catch (_) {}
     }
 
-    if (this.ambientNodes.length) {
-      this.ambientNodes.forEach((node) => {
+    if (this.activeSources.length) {
+      this.activeSources.forEach((src) => {
+        try {
+          if (src && typeof src.stop === 'function') src.stop();
+        } catch (_) {}
+        try {
+          if (src && typeof src.disconnect === 'function') src.disconnect();
+        } catch (_) {}
+      });
+      this.activeSources = [];
+    }
+
+    if (this.activeNodes.length) {
+      this.activeNodes.forEach((node) => {
         try {
           if (node && typeof node.disconnect === 'function') node.disconnect();
         } catch (_) {}
-        try {
-          if (node && typeof node.stop === 'function') node.stop();
-        } catch (_) {}
       });
-      this.ambientNodes = [];
+      this.activeNodes = [];
     }
 
-    if (this.ctx) {
+    if (this.ctx && this.ctx.state !== 'closed') {
       try {
         this.ctx.close();
       } catch (_) {}
-      this.ctx = null;
     }
-
+    this.ctx = null;
     this.masterGain = null;
     this.lowpass = null;
     this.isPlaying = false;
