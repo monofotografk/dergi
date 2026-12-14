@@ -9,7 +9,7 @@ class ExhibitionAudioEngine {
     this.audioEl = null;
     this.ytContainer = null;
     this.isPlaying = false;
-    this.mode = 'none'; // 'none' | 'yt' | 'audio' | 'synth'
+    this.mode = 'none';
     this.onStateChange = null;
   }
 
@@ -18,7 +18,7 @@ class ExhibitionAudioEngine {
   }
 
   emitState() {
-    if (this.onStateChange) {
+    if (typeof this.onStateChange === 'function') {
       this.onStateChange({
         isPlaying: this.isPlaying,
         mode: this.mode,
@@ -46,8 +46,10 @@ class ExhibitionAudioEngine {
   }
 
   async ensureContext() {
+    if (typeof window === 'undefined') return null;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
+
     if (!this.ctx || this.ctx.state === 'closed') {
       this.ctx = new AudioCtx();
     }
@@ -71,9 +73,7 @@ class ExhibitionAudioEngine {
       source.buffer = buffer;
       source.connect(ctx.destination);
       source.start(0);
-    } catch (err) {
-      console.warn('Mobil ses kilidi açılamadı:', err);
-    }
+    } catch (_) {}
   }
 
   clearYouTubeHost() {
@@ -273,7 +273,7 @@ class ExhibitionAudioEngine {
     this.clearYouTubeHost();
     this.stopTimers();
 
-    const trimmedUrl = (musicUrl || '').trim();
+    const trimmedUrl = String(musicUrl || '').trim();
     const ytId = this.extractYouTubeId(trimmedUrl);
 
     if (ytId) {
@@ -297,9 +297,7 @@ class ExhibitionAudioEngine {
         this.mode = 'audio';
         this.emitState();
         return true;
-      } catch (err) {
-        console.warn('Harici ses dosyası oynatılamadı, yerleşik tınıya geçiliyor:', err);
-      }
+      } catch (_) {}
     }
 
     return this.startSynth();
@@ -318,10 +316,10 @@ class ExhibitionAudioEngine {
     if (this.ambientNodes.length) {
       this.ambientNodes.forEach((node) => {
         try {
-          if (node && node.disconnect) node.disconnect();
+          if (node && typeof node.disconnect === 'function') node.disconnect();
         } catch (_) {}
         try {
-          if (node && node.stop) node.stop();
+          if (node && typeof node.stop === 'function') node.stop();
         } catch (_) {}
       });
       this.ambientNodes = [];
