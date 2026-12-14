@@ -45,9 +45,10 @@ function normalizeIssue(iss) {
 }
 
 function normalizeArchiveState(rawState) {
-  const base = rawState && Array.isArray(rawState.issues) && rawState.issues.length > 0
-    ? JSON.parse(JSON.stringify(rawState))
-    : JSON.parse(JSON.stringify(DEFAULT_DATA));
+  const base =
+    rawState && Array.isArray(rawState.issues) && rawState.issues.length > 0
+      ? JSON.parse(JSON.stringify(rawState))
+      : JSON.parse(JSON.stringify(DEFAULT_DATA));
 
   base.issues = base.issues.map(normalizeIssue);
   if (!base.activeIssueId) {
@@ -171,6 +172,9 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedNext));
     } catch (e) {
       console.warn('Yerel depolama sınırına ulaşıldı:', e);
+      alert(
+        'Tarayıcı yerel depolama alanı (localStorage) doldu! Veri kaybını önlemek için "YAYINLA (index.html İNDİR)" butonuyla güncel yedeğinizi indirmeniz önerilir.'
+      );
     }
     if (hasAdminSession()) {
       try {
@@ -179,6 +183,61 @@ export default function App() {
         alert('Supabase kaydı başarısız: ' + err.message);
       }
     }
+  };
+
+  const handleToggleWriteLock = async (enabled) => {
+    const prev = Boolean(state.studioWriteEnabled);
+    const nextState = normalizeArchiveState({
+      ...state,
+      studioWriteEnabled: Boolean(enabled),
+    });
+    setState(nextState);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+    } catch (_) {}
+
+    if (hasAdminSession()) {
+      try {
+        await pushArchiveToSupabase(nextState);
+      } catch (err) {
+        const reverted = normalizeArchiveState({
+          ...nextState,
+          studioWriteEnabled: prev,
+        });
+        setState(reverted);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(reverted));
+        } catch (_) {}
+        alert('Supabase yazma kilidi güncellenemedi: ' + err.message);
+      }
+    }
+  };
+
+  const handleExportHtml = () => {
+    const serializedState = JSON.stringify(state, null, 2).replace(/<\//g, '<\\/');
+    const sourceHtml = document.documentElement.outerHTML;
+    const hasEmbeddedScript = /<script id="mono-embedded-data" type="application\/json">[\s\S]*?<\/script>/.test(
+      sourceHtml
+    );
+    const updatedHtml = hasEmbeddedScript
+      ? sourceHtml.replace(
+          /<script id="mono-embedded-data" type="application\/json">[\s\S]*?<\/script>/,
+          `<script id="mono-embedded-data" type="application/json">\n${serializedState}\n  </script>`
+        )
+      : sourceHtml.replace(
+          '</body>',
+          `<script id="mono-embedded-data" type="application/json">\n${serializedState}\n  </script>\n</body>`
+        );
+    const finalHtml = '<!DOCTYPE html>\n' + updatedHtml;
+    const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleOpenIssue = (issueId) => {
@@ -407,7 +466,8 @@ export default function App() {
                 {sortedIssues.map((iss, idx) => {
                   const norm = normalizeIssue(iss);
                   const issMeta = norm.meta;
-                  const photoCount = (norm.chapter && norm.chapter.photos) ? norm.chapter.photos.length : 0;
+                  const photoCount =
+                    norm.chapter && norm.chapter.photos ? norm.chapter.photos.length : 0;
                   const rotationClass = idx % 2 === 0 ? '-rotate-[0.35deg]' : 'rotate-[0.35deg]';
 
                   return (
@@ -557,7 +617,7 @@ export default function App() {
                         className="w-full h-full object-cover darkroom-photo"
                       />
                       <div className="absolute bottom-3 left-3 right-3 flex justify-between items-end text-[10px] font-mono text-white bg-black/75 px-2.5 py-1.5 backdrop-blur-sm">
-                        <span>{meta.coverCredit || 'KAPAK KARESİ // MONO ARŞİV'}</span>
+                        <span>{meta.coverCredit || `KAPAK KARESİ // ${meta.issueNumber}`}</span>
                         <span>35MM • TRI-X 400</span>
                       </div>
                     </div>
@@ -716,6 +776,8 @@ export default function App() {
         activeIssue={activeIssue}
         onUpdateState={handleUpdateState}
         onSelectIssue={handleOpenIssue}
+        onToggleWriteLock={handleToggleWriteLock}
+        onExportHtml={handleExportHtml}
       />
 
       {isAuthOpen && (
