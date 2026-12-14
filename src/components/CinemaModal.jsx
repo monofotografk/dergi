@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { exhibitionAudio } from '../lib/audioEngine';
 
-export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
+export default function CinemaModal({ isOpen, slides = [], musicUrl, onClose }) {
+  const safeSlides = Array.isArray(slides) ? slides : [];
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlayingSlide, setIsPlayingSlide] = useState(true);
   const [soundMode, setSoundMode] = useState('none');
@@ -16,46 +17,77 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
       return;
     }
 
+    let cancelled = false;
     document.body.classList.add('modal-open');
     setCurrentIndex(0);
     setIsPlayingSlide(true);
 
-    exhibitionAudio.playTrack(musicUrl).then((res) => {
-      setSoundMode(res.mode);
-      if (res.mode === 'youtube' && res.ytId) {
-        setYtVideoId(res.ytId);
-      }
-    });
+    Promise.resolve(exhibitionAudio.playTrack(musicUrl))
+      .then((res) => {
+        if (cancelled || !res) return;
+        setSoundMode(res.mode || 'ambient');
+        if (res.mode === 'youtube' && res.ytId) {
+          setYtVideoId(res.ytId);
+        } else {
+          setYtVideoId('');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSoundMode('none');
+          setYtVideoId('');
+        }
+      });
 
     return () => {
+      cancelled = true;
       exhibitionAudio.stopAll();
       document.body.classList.remove('modal-open');
     };
   }, [isOpen, musicUrl]);
 
   useEffect(() => {
-    if (!isOpen || !isPlayingSlide || slides.length === 0) return;
+    if (!isOpen || !isPlayingSlide || safeSlides.length === 0) return;
     const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % slides.length);
+      setCurrentIndex((prev) => (prev + 1) % safeSlides.length);
     }, 6500);
     return () => clearInterval(timer);
-  }, [isOpen, isPlayingSlide, slides.length]);
+  }, [isOpen, isPlayingSlide, safeSlides.length]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowRight') setCurrentIndex((prev) => (prev + 1) % slides.length);
-      if (e.key === 'ArrowLeft') setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
+      if (safeSlides.length === 0) return;
+      if (e.key === 'ArrowRight') setCurrentIndex((prev) => (prev + 1) % safeSlides.length);
+      if (e.key === 'ArrowLeft') setCurrentIndex((prev) => (prev - 1 + safeSlides.length) % safeSlides.length);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, slides.length, onClose]);
+  }, [isOpen, safeSlides.length, onClose]);
 
-  if (!isOpen || slides.length === 0) return null;
+  if (!isOpen) return null;
 
-  const slide = slides[currentIndex] || slides[0];
-  const progress = ((currentIndex + 1) / slides.length) * 100;
+  if (safeSlides.length === 0) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/95 text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <p className="font-mono text-xs uppercase tracking-widest text-white/70">
+          BU SAYIDA GÖSTERİLECEK FOTOĞRAF BULUNAMADI
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 py-2 border border-white/30 font-mono text-xs uppercase hover:bg-white hover:text-black transition"
+        >
+          ✕ KAPAT
+        </button>
+      </div>
+    );
+  }
+
+  const safeIndex = currentIndex >= safeSlides.length ? 0 : currentIndex;
+  const slide = safeSlides[safeIndex] || safeSlides[0];
+  const progress = ((safeIndex + 1) / safeSlides.length) * 100;
 
   const handleToggleSound = async () => {
     if (soundMode !== 'none') {
@@ -63,10 +95,12 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
       setSoundMode('none');
       setYtVideoId('');
     } else {
-      exhibitionAudio.unlockOnUserGesture();
-      const res = await exhibitionAudio.playTrack(musicUrl);
-      setSoundMode(res.mode);
-      if (res.mode === 'youtube' && res.ytId) {
+      if (typeof exhibitionAudio.unlockOnUserGesture === 'function') {
+        exhibitionAudio.unlockOnUserGesture();
+      }
+      const res = await Promise.resolve(exhibitionAudio.playTrack(musicUrl));
+      setSoundMode(res?.mode || 'ambient');
+      if (res?.mode === 'youtube' && res?.ytId) {
         setYtVideoId(res.ytId);
       }
     }
@@ -78,7 +112,7 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
         <div className="flex items-center gap-3">
           <span className="font-display text-lg sm:text-xl tracking-wider">MONO</span>
           <span className="text-[11px] font-mono text-white/60 uppercase truncate max-w-[130px] sm:max-w-none">
-            BÖLÜM {slide.chapterCode} // {slide.chapterTitle}
+            BÖLÜM {slide.chapterCode || '01'} // {slide.chapterTitle || ''}
           </span>
         </div>
 
@@ -122,9 +156,9 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
             <div className="lg:col-span-8 flex flex-col items-center justify-center relative">
               <div className="relative max-h-[45dvh] sm:max-h-[68vh] overflow-hidden border border-white/20 bg-neutral-950 shadow-2xl">
                 <img
-                  key={slide.id}
+                  key={slide.id || safeIndex}
                   src={slide.image}
-                  alt={slide.title}
+                  alt={slide.title || ''}
                   className="max-h-[45dvh] sm:max-h-[68vh] w-auto object-contain darkroom-photo animate-ken-burns"
                 />
               </div>
@@ -132,17 +166,17 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
               <div className="flex lg:hidden items-center justify-between w-full max-w-xs mt-3 font-mono text-xs">
                 <button
                   type="button"
-                  onClick={() => setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length)}
+                  onClick={() => setCurrentIndex((prev) => (prev - 1 + safeSlides.length) % safeSlides.length)}
                   className="px-4 py-2 border border-white/25 bg-neutral-900 active:bg-white active:text-black"
                 >
                   ← ÖNCEKİ
                 </button>
                 <span className="text-white/60">
-                  {String(currentIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
+                  {String(safeIndex + 1).padStart(2, '0')} / {String(safeSlides.length).padStart(2, '0')}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setCurrentIndex((prev) => (prev + 1) % slides.length)}
+                  onClick={() => setCurrentIndex((prev) => (prev + 1) % safeSlides.length)}
                   className="px-4 py-2 border border-white/25 bg-neutral-900 active:bg-white active:text-black"
                 >
                   SONRAKİ →
@@ -152,7 +186,7 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
 
             <div className="lg:col-span-4 space-y-3 sm:space-y-4 text-left">
               <div className="hidden lg:block font-mono text-xs text-white/50 uppercase tracking-widest">
-                {String(currentIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
+                {String(safeIndex + 1).padStart(2, '0')} / {String(safeSlides.length).padStart(2, '0')}
               </div>
               <h2 className="font-display text-3xl sm:text-5xl uppercase leading-none tracking-tight">
                 {slide.title}
@@ -174,14 +208,14 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
 
         <button
           type="button"
-          onClick={() => setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length)}
+          onClick={() => setCurrentIndex((prev) => (prev - 1 + safeSlides.length) % safeSlides.length)}
           className="hidden lg:block fixed left-6 top-1/2 -translate-y-1/2 z-20 p-3 bg-black/70 border border-white/20 hover:bg-white hover:text-black transition font-mono text-sm"
         >
           ←
         </button>
         <button
           type="button"
-          onClick={() => setCurrentIndex((prev) => (prev + 1) % slides.length)}
+          onClick={() => setCurrentIndex((prev) => (prev + 1) % safeSlides.length)}
           className="hidden lg:block fixed right-6 top-1/2 -translate-y-1/2 z-20 p-3 bg-black/70 border border-white/20 hover:bg-white hover:text-black transition font-mono text-sm"
         >
           →
@@ -215,13 +249,13 @@ export default function CinemaModal({ isOpen, slides, musicUrl, onClose }) {
       )}
 
       <div className="px-3 py-2.5 border-t border-white/15 bg-black/95 flex items-center justify-start sm:justify-center gap-2 overflow-x-auto shrink-0">
-        {slides.map((s, idx) => (
+        {safeSlides.map((s, idx) => (
           <button
-            key={s.id}
+            key={s.id || idx}
             type="button"
             onClick={() => setCurrentIndex(idx)}
             className={`w-12 h-9 sm:w-14 sm:h-10 overflow-hidden border-2 transition shrink-0 ${
-              idx === currentIndex ? 'border-white opacity-100' : 'border-transparent opacity-45 hover:opacity-100'
+              idx === safeIndex ? 'border-white opacity-100' : 'border-transparent opacity-45 hover:opacity-100'
             }`}
           >
             <img src={s.image} alt="" className="w-full h-full object-cover" />
