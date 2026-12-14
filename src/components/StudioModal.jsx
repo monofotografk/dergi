@@ -39,6 +39,17 @@ function generateStrongPassword(length = 10) {
   return pass;
 }
 
+function getSortedIssues(issues) {
+  return [...(issues || [])].sort((a, b) => {
+    const numA = parseInt(a.code || (a.meta && a.meta.issueNumber || '').replace(/\D+/g, ''), 10);
+    const numB = parseInt(b.code || (b.meta && b.meta.issueNumber || '').replace(/\D+/g, ''), 10);
+    if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+      return numA - numB;
+    }
+    return 0;
+  });
+}
+
 export default function StudioModal({
   isOpen,
   onClose,
@@ -46,6 +57,8 @@ export default function StudioModal({
   activeIssue,
   onUpdateState,
   onSelectIssue,
+  onToggleWriteLock,
+  onExportHtml,
 }) {
   const [activeTab, setActiveTab] = useState('photos');
 
@@ -97,6 +110,8 @@ export default function StudioModal({
   const meta = activeIssue.meta || {};
   const chapter = activeIssue.chapter || { code: '01', title: 'ESNAF', photos: [] };
   const photos = chapter.photos || [];
+  const sortedIssues = getSortedIssues(state.issues);
+  const isWriteEnabled = Boolean(state.studioWriteEnabled);
 
   const handleAddPhoto = async (e) => {
     e.preventDefault();
@@ -138,7 +153,7 @@ export default function StudioModal({
     setPhotoAuthor('');
     setPhotoExif('');
     setPhotoStory('');
-    alert('Fotoğraf seçkiye eklendi.');
+    alert('Fotoğraf seçkiye eklendi!');
   };
 
   const handleDeletePhoto = async (photoId) => {
@@ -205,7 +220,7 @@ export default function StudioModal({
     setNewIssueDate('');
     setNewIssueTag('');
     setNewIssueManifesto('');
-    alert(`SAYI ${padded} (${titleUpper}) oluşturuldu ve aktif sayı yapıldı.`);
+    alert(`SAYI ${padded} (${titleUpper}) tek bölümle oluşturuldu! Önceki sayılarınız arşivde duruyor.`);
   };
 
   const handleDeleteIssue = async (delId) => {
@@ -239,7 +254,7 @@ export default function StudioModal({
     if (file.size > maxAudioBytes) {
       const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
       const proceed = confirm(
-        `Seçtiğiniz ses dosyası (${sizeMb} MB) oldukça büyük. Mümkünse YouTube veya harici ses bağlantısı kullanmanız önerilir. Yine de devam etmek istiyor musunuz?`
+        `Seçtiğiniz ses dosyası (${sizeMb} MB) oldukça büyük ve hafızayı/dosya boyutunu hızla doldurabilir. Mümkünse YouTube veya harici ses bağlantısı kullanmanız önerilir. Yine de devam etmek istiyor musunuz?`
       );
       if (!proceed) {
         e.target.value = '';
@@ -301,7 +316,7 @@ export default function StudioModal({
     await onUpdateState(next);
     setEditCoverFile(null);
     setPendingMusicDataUrl(null);
-    alert('Kapak fotoğrafı ve sayı ayarları güncellendi.');
+    alert('Sayı ayarları ve sergi müziği güncellendi.');
   };
 
   const handleClearMusic = async () => {
@@ -328,14 +343,38 @@ export default function StudioModal({
             <span className="font-mono text-xs text-amber-300 font-bold">
               {meta.issueNumber} // {meta.coverTitle}
             </span>
+            {onToggleWriteLock && (
+              <button
+                type="button"
+                onClick={() => onToggleWriteLock(!isWriteEnabled)}
+                className={`px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider border transition ${
+                  isWriteEnabled
+                    ? 'border-emerald-400 bg-emerald-500 text-black hover:bg-emerald-400'
+                    : 'border-white/25 bg-black text-white/75 hover:border-amber-400 hover:text-amber-300'
+                }`}
+              >
+                {isWriteEnabled ? 'YAZMA AÇIK (KİLİTLE)' : 'YAZMA KİLİTLİ (AÇ)'}
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-2 border border-white/25 font-mono text-xs uppercase hover:bg-white hover:text-black transition"
-          >
-            ✕ KAPAT
-          </button>
+          <div className="flex items-center gap-2">
+            {onExportHtml && (
+              <button
+                type="button"
+                onClick={onExportHtml}
+                className="px-4 py-2 bg-emerald-500 text-black font-mono text-xs font-bold uppercase tracking-wider hover:bg-emerald-400 transition flex items-center gap-1.5"
+              >
+                <span>⬇ YAYINLA (index.html İNDİR)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3 py-2 border border-white/25 font-mono text-xs uppercase hover:bg-white hover:text-black transition"
+            >
+              ✕ KAPAT
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap border-b border-white/15 font-mono text-xs uppercase bg-black shrink-0">
@@ -603,7 +642,7 @@ export default function StudioModal({
               <div className="space-y-3">
                 <h4 className="font-mono text-xs uppercase text-white/70">KAYITLI SAYILAR</h4>
                 <div className="space-y-2">
-                  {state.issues.map((iss) => {
+                  {sortedIssues.map((iss) => {
                     const isCurrent = iss.id === activeIssue.id;
                     return (
                       <div
@@ -719,7 +758,7 @@ export default function StudioModal({
 
               <div className="p-4 border border-amber-400/35 bg-black space-y-3">
                 <label className="block font-mono text-xs uppercase text-amber-400">
-                  KAPAK FOTOĞRAFINI DEĞİŞTİR (DOSYA YÜKLE)
+                  KAPAK FOTOĞRAFI YÜKLE (OPSİYONEL)
                 </label>
                 <input
                   type="file"
@@ -795,10 +834,10 @@ export default function StudioModal({
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="font-mono text-[10px] text-emerald-400 truncate">
                     {pendingMusicDataUrl
-                      ? `Seçilen dosya: ${pendingMusicName}`
+                      ? `Seçilen dosya (${meta.issueNumber}): ${pendingMusicName}`
                       : meta.musicUrl
-                        ? `Aktif müzik: ${meta.musicName || meta.musicUrl}`
-                        : 'Müzik seçilmemiş'}
+                        ? `Aktif sergi müziği (${meta.issueNumber}): ${meta.musicName || meta.musicUrl}`
+                        : `${meta.issueNumber} için özel müzik yok (varsayılan sergi müziği çalar)`}
                   </span>
                   <button
                     type="button"
@@ -845,6 +884,9 @@ export default function StudioModal({
                   onChange={(e) => setEditPassword(e.target.value)}
                   className="w-full px-3 py-2 bg-neutral-950 border border-amber-400/50 font-mono text-xs text-amber-400"
                 />
+                <p className="text-[11px] font-mono text-white/50">
+                  Supabase Auth girişinde yetkili editör hesabınızın e-postası ve Supabase şifresi kullanılır.
+                </p>
               </div>
 
               <div className="md:col-span-2">
