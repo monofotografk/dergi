@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MONO — Dijital Fotoğraf Dergisi</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20360%20155%22%3E%3Crect%20width%3D%22360%22%20height%3D%22155%22%20rx%3D%2224%22%20fill%3D%22%23080808%22/%3E%3Cg%20fill%3D%22%23F4F4F2%22%3E%3Cpath%20d%3D%22M12%2045%20H38%20V66%20H48%20V45%20H74%20V125%20H48%20V95%20H38%20V125%20H12%20V45%20Z%22%20/%3E%3Cpath%20fill-rule%3D%22evenodd%22%20clip-rule%3D%22evenodd%22%20d%3D%22M88%2045%20H150%20V125%20H88%20V45%20Z%20M112%2068%20V102%20H126%20V68%20H112%20Z%22%20/%3E%3Cpath%20d%3D%22M164%2045%20H192%20V63%20H204%20V83%20H216%20V103%20H226%20V45%20H252%20V125%20H224%20V107%20H212%20V87%20H200%20V67%20H190%20V125%20H164%20V45%20Z%22%20/%3E%3Cpath%20d%3D%22M282%2022%20H294%20V28%20H298%20V34%20H306%20V28%20H310%20V22%20H322%20V30%20H314%20V36%20H320%20V45%20H284%20V36%20H290%20V30%20H282%20V22%20Z%22%20/%3E%3Cpath%20fill-rule%3D%22evenodd%22%20clip-rule%3D%22evenodd%22%20d%3D%22M266%2045%20H338%20V125%20H266%20V45%20Z%20M295%2068%20V102%20H309%20V68%20H295%20Z%22%20/%3E%3Crect%20x%3D%2212%22%20y%3D%22138%22%20width%3D%2296%22%20height%3D%224%22%20/%3E%3Crect%20x%3D%22112%22%20y%3D%22138%22%20width%3D%22226%22%20height%3D%224%22%20/%3E%3C/g%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@700&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Anton"', 'sans-serif'],
+            serif: ['"Cormorant Garamond"', 'serif'],
+            sans: ['"Space Grotesk"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+            graffiti: ['"Caveat"', 'cursive'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="font-sans antialiased selection:bg-white selection:text-black">
+  <div id="root"></div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
