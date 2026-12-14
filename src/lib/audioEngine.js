@@ -19,11 +19,11 @@ class AudioEngine {
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.25;
+      this.masterGain.gain.value = 0.6;
       this.masterGain.connect(this.ctx.destination);
 
       this.ambientGain = this.ctx.createGain();
-      this.ambientGain.gain.value = 0.14;
+      this.ambientGain.gain.value = 0.35;
       this.ambientGain.connect(this.masterGain);
     }
 
@@ -38,7 +38,14 @@ class AudioEngine {
   }
 
   unlockOnUserGesture() {
-    return this.ensureContext();
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    if (this.htmlAudio && this.htmlAudio.paused && this.isPlaying) {
+      this.htmlAudio.play().catch(() => {});
+    }
+    return ctx;
   }
 
   extractYouTubeId(url) {
@@ -93,14 +100,15 @@ class AudioEngine {
     if (!ctx || !this.ambientGain) return;
 
     this.clearSynth();
+    this.ambientGain.gain.setValueAtTime(0.35, ctx.currentTime);
 
-    const freqs = [110, 164.81, 220];
+    const freqs = [110, 164.81, 220, 277.18];
     freqs.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const noteGain = ctx.createGain();
-      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
       osc.frequency.value = freq;
-      noteGain.gain.value = idx === 0 ? 0.35 : 0.14;
+      noteGain.gain.value = idx === 0 ? 0.35 : 0.16;
       osc.connect(noteGain);
       noteGain.connect(this.ambientGain);
       osc.start();
@@ -110,8 +118,8 @@ class AudioEngine {
     const lfo = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     lfo.type = 'sine';
-    lfo.frequency.value = 0.08;
-    lfoGain.gain.value = 0.05;
+    lfo.frequency.value = 0.12;
+    lfoGain.gain.value = 0.08;
     lfo.connect(lfoGain);
     lfoGain.connect(this.ambientGain.gain);
     lfo.start();
@@ -153,7 +161,7 @@ class AudioEngine {
     try {
       const audio = new Audio(url);
       audio.loop = true;
-      audio.volume = 0.65;
+      audio.volume = 0.85;
       this.htmlAudio = audio;
       this.isPlaying = true;
       this.currentTrack = url;
@@ -198,7 +206,7 @@ class AudioEngine {
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
       osc.connect(gain);
       gain.connect(this.masterGain);
