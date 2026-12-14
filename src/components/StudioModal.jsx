@@ -156,6 +156,22 @@ export default function StudioModal({
     alert('Fotoğraf seçkiye eklendi!');
   };
 
+  const handleMovePhoto = async (index, direction) => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= photos.length) return;
+
+    const next = JSON.parse(JSON.stringify(state));
+    const targetIssue = next.issues.find((i) => i.id === activeIssue.id);
+    if (!targetIssue?.chapter?.photos) return;
+
+    const list = targetIssue.chapter.photos;
+    const temp = list[index];
+    list[index] = list[targetIndex];
+    list[targetIndex] = temp;
+
+    await onUpdateState(next);
+  };
+
   const handleDeletePhoto = async (photoId) => {
     const next = JSON.parse(JSON.stringify(state));
     const targetIssue = next.issues.find((i) => i.id === activeIssue.id);
@@ -534,7 +550,7 @@ export default function StudioModal({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="font-mono text-xs text-white/65">
-                  Aktif sayının bölümündeki mevcut fotoğrafları silebilirsiniz.
+                  Karelerin sırasını ↑ / ↓ butonlarıyla değiştirebilir veya mevcut fotoğrafları silebilirsiniz.
                 </p>
                 <button
                   type="button"
@@ -544,13 +560,16 @@ export default function StudioModal({
                   TÜM ARŞİVİ VARSAYILANA DÖNDÜR
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {photos.map((p) => (
+              <div className="space-y-2.5">
+                {photos.map((p, idx) => (
                   <div
                     key={p.id}
                     className="flex items-center justify-between gap-3 p-2.5 border border-white/15 bg-black"
                   >
                     <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono text-[11px] text-amber-400 font-bold w-6 text-center shrink-0">
+                        #{String(idx + 1).padStart(2, '0')}
+                      </span>
                       <img src={p.image} alt="" className="w-12 h-12 object-cover shrink-0" />
                       <div className="min-w-0">
                         <div className="font-mono text-xs font-bold truncate">{p.title}</div>
@@ -559,13 +578,33 @@ export default function StudioModal({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePhoto(p.id)}
-                      className="px-2.5 py-1 border border-red-500/40 text-red-400 font-mono text-[10px] uppercase hover:bg-red-500 hover:text-white transition shrink-0"
-                    >
-                      SİL
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMovePhoto(idx, 'up')}
+                        title="Yukarı taşı"
+                        className="px-2 py-1 border border-white/20 font-mono text-xs text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-25 disabled:pointer-events-none transition"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === photos.length - 1}
+                        onClick={() => handleMovePhoto(idx, 'down')}
+                        title="Aşağı taşı"
+                        className="px-2 py-1 border border-white/20 font-mono text-xs text-white hover:border-amber-400 hover:text-amber-300 disabled:opacity-25 disabled:pointer-events-none transition"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePhoto(p.id)}
+                        className="px-2.5 py-1 border border-red-500/40 text-red-400 font-mono text-[10px] uppercase hover:bg-red-500 hover:text-white transition"
+                      >
+                        SİL
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
