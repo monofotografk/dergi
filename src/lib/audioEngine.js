@@ -1,57 +1,142 @@
-export function extractYouTubeId(urlStr) {
-  if (!urlStr) return '';
-  const trimmed = urlStr.trim();
-  const patterns = [
-    /(?:youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
-    /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/,
-    /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/,
-    /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
-    /(?:youtube\.com\/live\/)([A-Za-z0-9_-]{11})/,
-    /(?:music\.youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
-    /^([A-Za-z0-9_-]{11})$/,
-  ];
-  for (const rx of patterns) {
-    const m = trimmed.match(rx);
-    if (m?.[1]) return m[1];
-  }
-  return '';
-}
-
 class ExhibitionAudioEngine {
   constructor() {
-    this.audioEl = null;
-    this.audioCtx = null;
+    this.ctx = null;
+    this.masterGain = null;
+    this.lowpass = null;
+    this.ambientNodes = [];
     this.chordTimer = null;
-    this.nodes = [];
+    this.pulseTimer = null;
+    this.audioEl = null;
+    this.ytContainer = null;
     this.isPlaying = false;
+    this.mode = 'none'; // 'none' | 'yt' | 'audio' | 'synth'
+    this.onStateChange = null;
   }
 
-  unlockOnUserGesture() {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx && !this.audioCtx) {
-        this.audioCtx = new Ctx();
-      }
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
-      }
-    } catch (_) {}
+  setStateListener(cb) {
+    this.onStateChange = typeof cb === 'function' ? cb : null;
+  }
 
-    if (!this.audioEl) {
-      this.audioEl = new Audio();
-      this.audioEl.loop = true;
-      this.audioEl.preload = 'auto';
-      this.audioEl.setAttribute('playsinline', '');
-      this.audioEl.setAttribute('webkit-playsinline', '');
+  emitState() {
+    if (this.onStateChange) {
+      this.onStateChange({
+        isPlaying: this.isPlaying,
+        mode: this.mode,
+      });
     }
   }
 
-  startSynth() {
-    this.stopSynth();
-    this.unlockOnUserGesture();
-    if (!this.audioCtx) return;
+  extractYouTubeId(urlStr) {
+    if (!urlStr) return '';
+    const trimmed = String(urlStr).trim();
+    const patterns = [
+      /(?:youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
+      /(?:youtu\.be\/)([A-Za-z0-9_-]{11})/,
+      /(?:youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/,
+      /(?:youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
+      /(?:youtube\.com\/live\/)([A-Za-z0-9_-]{11})/,
+      /(?:music\.youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/,
+      /^([A-Za-z0-9_-]{11})$/,
+    ];
+    for (const rx of patterns) {
+      const match = trimmed.match(rx);
+      if (match && match[1]) return match[1];
+    }
+    return '';
+  }
 
-    const ctx = this.audioCtx;
+  async ensureContext() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this.ctx || this.ctx.state === 'closed') {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch (_) {}
+    }
+    return this.ctx;
+  }
+
+  async unlockOnUserGesture() {
+    try {
+      const ctx = await this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    } catch (err) {
+      console.warn('Mobil ses kilidi açılamadı:', err);
+    }
+  }
+
+  clearYouTubeHost() {
+    if (this.ytContainer) {
+      this.ytContainer.innerHTML = '';
+      this.ytContainer.classList.add('hidden');
+    }
+  }
+
+  mountYouTube(videoId, hostElement) {
+    this.ytContainer = hostElement || null;
+    this.clearYouTubeHost();
+    if (!videoId || !this.ytContainer) return false;
+
+    const safeId = encodeURIComponent(videoId);
+    const embedSrc = `https://www.youtube.com/embed/${safeId}?autoplay=1&loop=1&playlist=${safeId}&rel=0&playsinline=1`;
+
+    this.ytContainer.innerHTML = `
+      <div class="flex items-center justify-between px-2 py-1 bg-neutral-900 border-b border-white/15 font-mono text-[10px] text-white/80">
+        <span>SERGİ MÜZİĞİ // ${videoId}</span>
+        <button type="button" data-close-yt="1" class="text-white/60 hover:text-white px-1">✕</button>
+      </div>
+      <iframe
+        class="w-full h-[calc(100%-24px)]"
+        src="${embedSrc}"
+        title="Sergi Müziği Oynatıcı"
+        frameborder="0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowfullscreen
+      ></iframe>
+    `;
+    this.ytContainer.classList.remove('hidden');
+
+    const closeBtn = this.ytContainer.querySelector('[data-close-yt]');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.stop();
+      });
+    }
+
+    this.isPlaying = true;
+    this.mode = 'yt';
+    this.emitState();
+    return true;
+  }
+
+  stopTimers() {
+    if (this.chordTimer) {
+      clearInterval(this.chordTimer);
+      this.chordTimer = null;
+    }
+    if (this.pulseTimer) {
+      clearInterval(this.pulseTimer);
+      this.pulseTimer = null;
+    }
+  }
+
+  async startSynth() {
+    this.stopTimers();
+    const ctx = await this.ensureContext();
+    if (!ctx) return false;
+
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
     masterGain.gain.exponentialRampToValueAtTime(0.24, ctx.currentTime + 1.2);
@@ -59,6 +144,8 @@ class ExhibitionAudioEngine {
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
     lowpass.frequency.setValueAtTime(680, ctx.currentTime);
+    lowpass.Q.setValueAtTime(0.7, ctx.currentTime);
+
     lowpass.connect(masterGain);
     masterGain.connect(ctx.destination);
 
@@ -69,106 +156,201 @@ class ExhibitionAudioEngine {
       [155.56, 196.0, 233.08, 261.63, 311.13],
     ];
     const bassNotes = [87.31, 69.3, 103.83, 77.78];
-    let step = 0;
 
-    const playPad = () => {
-      if (!this.audioCtx || this.audioCtx.state === 'closed') return;
-      const now = ctx.currentTime;
+    let step = 0;
+    const playChordPad = () => {
+      if (!this.ctx || this.ctx.state === 'closed' || !this.isPlaying || this.mode !== 'synth') {
+        return;
+      }
+      const now = this.ctx.currentTime;
       const chord = chords[step % chords.length];
       const bassFreq = bassNotes[step % bassNotes.length];
 
-      const bassOsc = ctx.createOscillator();
-      const bassGain = ctx.createGain();
+      const bassOsc = this.ctx.createOscillator();
+      const bassGain = this.ctx.createGain();
       bassOsc.type = 'sine';
       bassOsc.frequency.setValueAtTime(bassFreq, now);
       bassGain.gain.setValueAtTime(0.0001, now);
       bassGain.gain.linearRampToValueAtTime(0.22, now + 0.35);
-      bassGain.gain.exponentialRampToValueAtTime(0.0008, now + 4.2);
+      bassGain.gain.exponentialRampToValueAtTime(0.0008, now + 4.3);
       bassOsc.connect(bassGain);
       bassGain.connect(lowpass);
       bassOsc.start(now);
-      bassOsc.stop(now + 4.3);
+      bassOsc.stop(now + 4.4);
 
       chord.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const voiceGain = ctx.createGain();
+        const osc = this.ctx.createOscillator();
+        const overtone = this.ctx.createOscillator();
+        const voiceGain = this.ctx.createGain();
+        const overtoneGain = this.ctx.createGain();
+
         osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
         osc.frequency.setValueAtTime(freq, now);
+        osc.detune.setValueAtTime((idx - 2) * 3.5, now);
+
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(freq * 2, now);
+        overtoneGain.gain.setValueAtTime(0.025, now);
+
         const peak = 0.085 / (1 + idx * 0.12);
         voiceGain.gain.setValueAtTime(0.0001, now);
-        voiceGain.gain.linearRampToValueAtTime(peak, now + 0.25);
-        voiceGain.gain.exponentialRampToValueAtTime(0.0006, now + 4.1);
+        voiceGain.gain.linearRampToValueAtTime(peak, now + 0.25 + idx * 0.04);
+        voiceGain.gain.exponentialRampToValueAtTime(0.0006, now + 4.2);
+
         osc.connect(voiceGain);
+        overtone.connect(overtoneGain);
+        overtoneGain.connect(voiceGain);
         voiceGain.connect(lowpass);
+
         osc.start(now);
-        osc.stop(now + 4.2);
+        overtone.start(now);
+        osc.stop(now + 4.3);
+        overtone.stop(now + 4.3);
       });
 
-      step++;
+      step += 1;
     };
 
-    playPad();
-    this.chordTimer = setInterval(playPad, 4200);
-    this.nodes = [masterGain, lowpass];
+    let beat = 0;
+    const playStreetPulse = () => {
+      if (!this.ctx || this.ctx.state === 'closed' || !this.isPlaying || this.mode !== 'synth') {
+        return;
+      }
+      const now = this.ctx.currentTime;
+      if (beat % 2 === 0) {
+        const kickOsc = this.ctx.createOscillator();
+        const kickGain = this.ctx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(92, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+        kickGain.gain.setValueAtTime(0.0001, now);
+        kickGain.gain.linearRampToValueAtTime(0.16, now + 0.015);
+        kickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+        kickOsc.connect(kickGain);
+        kickGain.connect(masterGain);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.24);
+      } else {
+        const tapOsc = this.ctx.createOscillator();
+        const tapGain = this.ctx.createGain();
+        tapOsc.type = 'triangle';
+        tapOsc.frequency.setValueAtTime(340, now);
+        tapOsc.frequency.exponentialRampToValueAtTime(140, now + 0.05);
+        tapGain.gain.setValueAtTime(0.0001, now);
+        tapGain.gain.linearRampToValueAtTime(0.032, now + 0.008);
+        tapGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.07);
+        tapOsc.connect(tapGain);
+        tapGain.connect(lowpass);
+        tapOsc.start(now);
+        tapOsc.stop(now + 0.08);
+      }
+      beat += 1;
+    };
+
+    this.masterGain = masterGain;
+    this.lowpass = lowpass;
+    this.ambientNodes = [masterGain, lowpass];
     this.isPlaying = true;
+    this.mode = 'synth';
+
+    playChordPad();
+    playStreetPulse();
+    this.chordTimer = setInterval(playChordPad, 4200);
+    this.pulseTimer = setInterval(playStreetPulse, 1050);
+    this.emitState();
+    return true;
   }
 
-  stopSynth() {
-    if (this.chordTimer) {
-      clearInterval(this.chordTimer);
-      this.chordTimer = null;
-    }
-    this.nodes.forEach((n) => {
-      try { n.disconnect(); } catch (_) {}
-    });
-    this.nodes = [];
-  }
+  async play(musicUrl = '', ytHostElement = null) {
+    await this.unlockOnUserGesture();
 
-  async playTrack(musicUrl) {
-    this.unlockOnUserGesture();
-    const trimmed = (musicUrl || '').trim();
-    const ytId = extractYouTubeId(trimmed);
-
-    if (ytId) {
-      this.stopAudioElement();
-      this.stopSynth();
-      this.isPlaying = true;
-      return { mode: 'youtube', ytId };
-    }
-
-    if (trimmed) {
-      this.stopSynth();
-      if (this.audioEl.src !== trimmed) {
-        this.audioEl.src = trimmed;
-      }
-      this.audioEl.volume = 0.55;
-      try {
-        await this.audioEl.play();
-        this.isPlaying = true;
-        return { mode: 'audio' };
-      } catch (err) {
-        console.warn('Harici ses dosyası mobilde engellendi, sentetik tınıya geçiliyor:', err);
-      }
-    }
-
-    this.stopAudioElement();
-    this.startSynth();
-    return { mode: 'synth' };
-  }
-
-  stopAudioElement() {
     if (this.audioEl) {
       try {
         this.audioEl.pause();
         this.audioEl.currentTime = 0;
       } catch (_) {}
     }
+    this.clearYouTubeHost();
+    this.stopTimers();
+
+    const trimmedUrl = (musicUrl || '').trim();
+    const ytId = this.extractYouTubeId(trimmedUrl);
+
+    if (ytId) {
+      return this.mountYouTube(ytId, ytHostElement);
+    }
+
+    if (trimmedUrl) {
+      try {
+        if (!this.audioEl) {
+          this.audioEl = new Audio();
+          this.audioEl.loop = true;
+          this.audioEl.preload = 'auto';
+          this.audioEl.playsInline = true;
+        }
+        if (this.audioEl.src !== trimmedUrl) {
+          this.audioEl.src = trimmedUrl;
+        }
+        this.audioEl.volume = 0.45;
+        await this.audioEl.play();
+        this.isPlaying = true;
+        this.mode = 'audio';
+        this.emitState();
+        return true;
+      } catch (err) {
+        console.warn('Harici ses dosyası oynatılamadı, yerleşik tınıya geçiliyor:', err);
+      }
+    }
+
+    return this.startSynth();
   }
 
-  stopAll() {
-    this.stopAudioElement();
-    this.stopSynth();
+  stop() {
+    this.stopTimers();
+    this.clearYouTubeHost();
+
+    if (this.audioEl) {
+      try {
+        this.audioEl.pause();
+      } catch (_) {}
+    }
+
+    if (this.ambientNodes.length) {
+      this.ambientNodes.forEach((node) => {
+        try {
+          if (node && node.disconnect) node.disconnect();
+        } catch (_) {}
+        try {
+          if (node && node.stop) node.stop();
+        } catch (_) {}
+      });
+      this.ambientNodes = [];
+    }
+
+    if (this.ctx) {
+      try {
+        this.ctx.close();
+      } catch (_) {}
+      this.ctx = null;
+    }
+
+    this.masterGain = null;
+    this.lowpass = null;
     this.isPlaying = false;
+    this.mode = 'none';
+    this.emitState();
+  }
+
+  async toggle(musicUrl = '', ytHostElement = null) {
+    if (this.isPlaying) {
+      this.stop();
+      return false;
+    }
+    return this.play(musicUrl, ytHostElement);
+  }
+}
+
+export const exhibitionAudio = new ExhibitionAudioEngine();
   }
 }
 
