@@ -361,6 +361,10 @@ class ExhibitionAudioEngine {
     this.emitState();
   }
 
+  stopAll() {
+    this.stop();
+  }
+
   async toggle(musicUrl = '', ytHostElement = null) {
     if (this.isPlaying) {
       this.stop();
