@@ -1,5 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
-
 const envUrl =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) ||
   '';
@@ -11,6 +9,56 @@ const envAnonKey =
 
 const TABLE_NAME = 'mono_dergi_state';
 const ROW_ID = 'main';
+const SESSION_STORAGE_KEY = 'mono_supabase_session_v1';
+
+const listeners = new Set();
+let currentSession = readStoredSession();
+
+function baseUrl() {
+  return String(envUrl || '').replace(/\/+$/, '');
+}
+
+function readStoredSession() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.access_token) return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeStoredSession(session) {
+  currentSession = session || null;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (session) {
+        window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      } else {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    }
+  } catch (_) {}
+
+  listeners.forEach((cb) => {
+    try {
+      cb(session ? 'SIGNED_IN' : 'SIGNED_OUT', session);
+    } catch (_) {}
+  });
+}
+
+function authHeaders(useUserToken = true) {
+  const headers = {
+    apikey: envAnonKey.trim(),
+    'Content-Type': 'application/json',
+  };
+  const token = useUserToken && currentSession?.access_token ? currentSession.access_token : envAnonKey.trim();
+  headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
 
 export function isSupabaseConfigured() {
   return Boolean(
@@ -22,58 +70,102 @@ export function isSupabaseConfigured() {
 }
 
 export const supabase = isSupabaseConfigured()
-  ? createClient(envUrl.trim(), envAnonKey.trim(), {
+  ? {
       auth: {
-        persistSession: true,
-        autoRefreshToken: true,
+        getSession: async () => ({ data: { session: currentSession }, error: null }),
+        signInWithPassword: async ({ email, password }) => signInEditorWithEmail(email, password),
+        signOut: async () => signOutEditor(),
+        onAuthStateChange: (cb) => onAuthStateChange(cb),
       },
-    })
+    }
   : null;
 
 export async function getCurrentSession() {
-  if (!supabase) return null;
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  return data?.session || null;
+  if (!isSupabaseConfigured()) return null;
+  currentSession = readStoredSession();
+  return currentSession;
 }
 
 export function onAuthStateChange(callback) {
-  if (!supabase || typeof callback !== 'function') {
+  if (typeof callback !== 'function') {
     return { data: { subscription: { unsubscribe() {} } } };
   }
-  return supabase.auth.onAuthStateChange(callback);
+  listeners.add(callback);
+  return {
+    data: {
+      subscription: {
+        unsubscribe() {
+          listeners.delete(callback);
+        },
+      },
+    },
+  };
 }
 
 export async function signInEditorWithEmail(email, password) {
-  if (!supabase) {
+  if (!isSupabaseConfigured()) {
     throw new Error('Supabase bağlantısı yapılandırılmamış.');
   }
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
+
+  const res = await fetch(`${baseUrl()}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: authHeaders(false),
+    body: JSON.stringify({ email, password }),
   });
-  if (error) throw error;
-  return data;
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.error_description || payload?.msg || payload?.message || 'Giriş başarısız oldu.');
+  }
+
+  const session = {
+    access_token: payload.access_token,
+    refresh_token: payload.refresh_token,
+    expires_at: payload.expires_at,
+    user: payload.user || null,
+  };
+
+  writeStoredSession(session);
+  return { session, user: session.user };
 }
 
 export async function signOutEditor() {
-  if (!supabase) return;
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  if (!isSupabaseConfigured()) {
+    writeStoredSession(null);
+    return;
+  }
+
+  try {
+    if (currentSession?.access_token) {
+      await fetch(`${baseUrl()}/auth/v1/logout`, {
+        method: 'POST',
+        headers: authHeaders(true),
+      });
+    }
+  } catch (_) {}
+
+  writeStoredSession(null);
 }
 
 export async function fetchRemoteState() {
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select('state, payload, data')
-    .eq('id', ROW_ID)
-    .maybeSingle();
+  if (!isSupabaseConfigured()) return null;
 
-  if (error) throw error;
-  if (!data) return null;
+  const url = `${baseUrl()}/rest/v1/${encodeURIComponent(TABLE_NAME)}?select=state,payload,data&id=eq.${encodeURIComponent(ROW_ID)}&limit=1`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: authHeaders(true),
+  });
 
-  const candidate = data.state || data.payload || data.data || null;
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(errText || `Supabase okuma hatası (${res.status})`);
+  }
+
+  const rows = await res.json().catch(() => []);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) return null;
+
+  const candidate = row.state || row.payload || row.data || null;
   if (!candidate) return null;
 
   if (typeof candidate === 'string') {
@@ -87,18 +179,31 @@ export async function fetchRemoteState() {
 }
 
 export async function upsertRemoteState(nextState) {
-  if (!supabase) {
+  if (!isSupabaseConfigured()) {
     throw new Error('Supabase bağlantısı yapılandırılmamış.');
   }
-  const { error } = await supabase.from(TABLE_NAME).upsert(
-    {
-      id: ROW_ID,
-      state: nextState,
-      updated_at: new Date().toISOString(),
+
+  const url = `${baseUrl()}/rest/v1/${encodeURIComponent(TABLE_NAME)}?on_conflict=id`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      ...authHeaders(true),
+      Prefer: 'resolution=merge-duplicates,return=minimal',
     },
-    { onConflict: 'id' }
-  );
-  if (error) throw error;
+    body: JSON.stringify([
+      {
+        id: ROW_ID,
+        state: nextState,
+        updated_at: new Date().toISOString(),
+      },
+    ]),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(errText || `Supabase kayıt hatası (${res.status})`);
+  }
+
   return true;
 }
 
