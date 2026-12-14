@@ -34,7 +34,11 @@ class AudioEngine {
   }
 
   unlock() {
-    this.ensureContext();
+    return this.ensureContext();
+  }
+
+  unlockOnUserGesture() {
+    return this.ensureContext();
   }
 
   extractYouTubeId(url) {
@@ -114,38 +118,36 @@ class AudioEngine {
     this.lfo = lfo;
   }
 
-  playUrlOrSource(source) {
-    if (!source) return false;
+  async playTrack(trackOrIssue) {
+    this.unlockOnUserGesture();
 
     const url =
-      typeof source === 'string'
-        ? source
-        : source.musicUrl || source.url || source.src || '';
+      typeof trackOrIssue === 'string'
+        ? trackOrIssue.trim()
+        : (
+            trackOrIssue?.meta?.musicUrl ||
+            trackOrIssue?.musicUrl ||
+            trackOrIssue?.url ||
+            trackOrIssue?.src ||
+            ''
+          ).trim();
 
-    if (!url) return false;
-
+    this.currentTrack = trackOrIssue || null;
     this.clearHtmlAudio();
     this.clearYouTube();
     this.clearSynth();
 
+    if (!url) {
+      this.startAmbientDrone();
+      this.isPlaying = true;
+      return { mode: 'ambient', ytId: '' };
+    }
+
     const ytId = this.extractYouTubeId(url);
-    if (ytId && typeof document !== 'undefined') {
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute('aria-hidden', 'true');
-      iframe.style.position = 'fixed';
-      iframe.style.width = '1px';
-      iframe.style.height = '1px';
-      iframe.style.opacity = '0';
-      iframe.style.pointerEvents = 'none';
-      iframe.style.bottom = '0';
-      iframe.style.right = '0';
-      iframe.allow = 'autoplay; encrypted-media';
-      iframe.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&loop=1&playlist=${ytId}&controls=0`;
-      document.body.appendChild(iframe);
-      this.youtubeIframe = iframe;
+    if (ytId) {
       this.isPlaying = true;
       this.currentTrack = url;
-      return true;
+      return { mode: 'youtube', ytId };
     }
 
     try {
@@ -155,42 +157,14 @@ class AudioEngine {
       this.htmlAudio = audio;
       this.isPlaying = true;
       this.currentTrack = url;
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          this.startAmbientDrone();
-        });
-      }
-      return true;
+      await audio.play();
+      return { mode: 'audio', ytId: '' };
     } catch (_) {
+      this.clearHtmlAudio();
       this.startAmbientDrone();
-      return true;
+      this.isPlaying = true;
+      return { mode: 'ambient', ytId: '' };
     }
-  }
-
-  playTrack(trackOrIssue) {
-    this.unlock();
-
-    const candidate =
-      typeof trackOrIssue === 'string'
-        ? trackOrIssue
-        : trackOrIssue?.meta?.musicUrl ||
-          trackOrIssue?.musicUrl ||
-          trackOrIssue?.url ||
-          trackOrIssue?.src ||
-          '';
-
-    this.currentTrack = trackOrIssue || null;
-
-    if (candidate) {
-      return this.playUrlOrSource(candidate);
-    }
-
-    this.clearHtmlAudio();
-    this.clearYouTube();
-    this.startAmbientDrone();
-    this.isPlaying = true;
-    return true;
   }
 
   play(trackOrIssue) {
@@ -202,16 +176,16 @@ class AudioEngine {
     if (this.isPlaying) {
       return this.playTrack(trackOrIssue);
     }
-    return true;
+    return Promise.resolve({ mode: 'none', ytId: '' });
   }
 
-  toggleAmbient(trackOrIssue) {
-    this.unlock();
+  async toggleAmbient(trackOrIssue) {
+    this.unlockOnUserGesture();
     if (this.isPlaying) {
       this.stopAll();
       return false;
     }
-    this.playTrack(trackOrIssue || this.currentTrack);
+    await this.playTrack(trackOrIssue || this.currentTrack);
     return true;
   }
 
