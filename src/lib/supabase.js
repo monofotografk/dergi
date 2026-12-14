@@ -1,105 +1,78 @@
-import { createClient } from '@supabase/supabase-js';
+const SUPABASE_URL = 'https://pthifgmpwhbkodttgcox.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_N543WgUyDwLkIkbnckOlaQ_tYUyuWUS';
+export const ALLOWED_ADMIN_UID = '289aff89-1dfe-48bf-89ca-507e3d39fae9';
+const SUPABASE_ROW_ID = 'main';
 
-const envUrl =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) ||
-  '';
-const envAnonKey =
-  (typeof import.meta !== 'undefined' &&
-    import.meta.env &&
-    (import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_KEY)) ||
-  '';
+let activeAuthToken = null;
+let activeAuthUserId = null;
 
-const TABLE_NAME = 'mono_dergi_state';
-const ROW_ID = 'main';
-
-export function isSupabaseConfigured() {
-  return Boolean(
-    typeof envUrl === 'string' &&
-      envUrl.trim().length > 0 &&
-      typeof envAnonKey === 'string' &&
-      envAnonKey.trim().length > 0
-  );
+export function hasAdminSession() {
+  return Boolean(activeAuthToken && activeAuthUserId === ALLOWED_ADMIN_UID);
 }
 
-export const supabase = isSupabaseConfigured()
-  ? createClient(envUrl.trim(), envAnonKey.trim(), {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-      },
-    })
-  : null;
-
-export async function getCurrentSession() {
-  if (!supabase) return null;
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  return data?.session || null;
-}
-
-export function onAuthStateChange(callback) {
-  if (!supabase || typeof callback !== 'function') {
-    return { data: { subscription: { unsubscribe() {} } } };
+function getHeaders(extra = {}) {
+  const headers = {
+    apikey: SUPABASE_ANON_KEY,
+    ...extra,
+  };
+  if (activeAuthToken) {
+    headers.Authorization = `Bearer ${activeAuthToken}`;
+  } else if (!SUPABASE_ANON_KEY.startsWith('sb_publishable_')) {
+    headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
   }
-  return supabase.auth.onAuthStateChange(callback);
+  return headers;
 }
 
-export async function signInEditorWithEmail(email, password) {
-  if (!supabase) {
-    throw new Error('Supabase bağlantısı yapılandırılmamış.');
-  }
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
-  if (error) throw error;
-  return data;
-}
-
-export async function signOutEditor() {
-  if (!supabase) return;
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
-}
-
-export async function fetchRemoteState() {
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from(TABLE_NAME)
-    .select('state, payload, data')
-    .eq('id', ROW_ID)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data) return null;
-
-  const candidate = data.state || data.payload || data.data || null;
-  if (!candidate) return null;
-
-  if (typeof candidate === 'string') {
-    try {
-      return JSON.parse(candidate);
-    } catch (_) {
-      return null;
-    }
-  }
-  return candidate;
-}
-
-export async function upsertRemoteState(nextState) {
-  if (!supabase) {
-    throw new Error('Supabase bağlantısı yapılandırılmamış.');
-  }
-  const { error } = await supabase.from(TABLE_NAME).upsert(
-    {
-      id: ROW_ID,
-      state: nextState,
-      updated_at: new Date().toISOString(),
+export async function signInEditor(email, password) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
     },
-    { onConflict: 'id' }
-  );
-  if (error) throw error;
-  return true;
+    body: JSON.stringify({ email: email.trim(), password }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload.access_token) {
+    throw new Error(payload.msg || payload.error_description || 'Giriş başarısız');
+  }
+
+  if (!payload.user || payload.user.id !== ALLOWED_ADMIN_UID) {
+    throw new Error('Bu hesap yetkili editör UID değerine sahip değil.');
+  }
+
+  activeAuthToken = payload.access_token;
+  activeAuthUserId = payload.user.id;
+  return payload.user;
 }
 
-export default supabase;
+export async function fetchArchiveFromSupabase() {
+  const url = `${SUPABASE_URL}/rest/v1/mono_archive?id=eq.${encodeURIComponent(SUPABASE_ROW_ID)}&select=data`;
+  const res = await fetch(url, { headers: getHeaders() });
+  if (!res.ok) throw new Error(`Supabase okuma hatası (${res.status})`);
+  const rows = await res.json();
+  if (Array.isArray(rows) && rows[0]?.data) {
+    return rows[0].data;
+  }
+  return null;
+}
+
+export async function pushArchiveToSupabase(archiveState) {
+  if (!hasAdminSession()) {
+    throw new Error('Yetkili editör oturumu açık değil.');
+  }
+  const url = `${SUPABASE_URL}/rest/v1/mono_archive?id=eq.${encodeURIComponent(SUPABASE_ROW_ID)}`;
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: getHeaders({
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    }),
+    body: JSON.stringify({
+      data: archiveState,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+  if (!res.ok) throw new Error(`Supabase yazma hatası (${res.status})`);
+}
